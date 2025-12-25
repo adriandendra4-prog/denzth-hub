@@ -1,0 +1,194 @@
+-- ================= CONFIG =================
+getgenv().AutoWalk = false
+getgenv().WalkSpeed = 15
+getgenv().TurnSmooth = 0.14
+getgenv().ScanDistance = 8
+
+local FILE_NAME = "yahayuk_path.json"
+
+-- ================= SERVICES =================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+
+local char, hum, hrp
+local function refreshChar()
+    char = player.Character or player.CharacterAdded:Wait()
+    hum = char:WaitForChild("Humanoid")
+    hrp = char:WaitForChild("HumanoidRootPart")
+end
+refreshChar()
+player.CharacterAdded:Connect(refreshChar)
+
+-- ================= UI =================
+local gui = Instance.new("ScreenGui")
+gui.Name = "YAHAYUK_GUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0,250,0,170)
+frame.Position = UDim2.new(0,20,0.35,0)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.Active = true
+frame.Draggable = true
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,30)
+title.Text = "YAHAYUK AUTO WALK (LS)"
+title.TextColor3 = Color3.new(1,1,1)
+title.BackgroundColor3 = Color3.fromRGB(40,40,40)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 16
+
+local function button(text, y)
+    local b = Instance.new("TextButton", frame)
+    b.Size = UDim2.new(1,-20,0,35)
+    b.Position = UDim2.new(0,10,0,y)
+    b.Text = text
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 14
+    b.TextColor3 = Color3.new(1,1,1)
+    b.BackgroundColor3 = Color3.fromRGB(45,45,45)
+    return b
+end
+
+local toggle = button("AUTO WALK : OFF", 40)
+toggle.BackgroundColor3 = Color3.fromRGB(170,0,0)
+
+local clear = button("RESET MEMORY", 80)
+clear.BackgroundColor3 = Color3.fromRGB(120,80,0)
+
+local info = Instance.new("TextLabel", frame)
+info.Size = UDim2.new(1,-20,0,25)
+info.Position = UDim2.new(0,10,0,125)
+info.Text = "MODE: MEMORY PERMANEN"
+info.TextColor3 = Color3.new(1,1,1)
+info.BackgroundTransparency = 1
+info.Font = Enum.Font.SourceSans
+info.TextSize = 12
+
+toggle.MouseButton1Click:Connect(function()
+    AutoWalk = not AutoWalk
+    toggle.Text = AutoWalk and "AUTO WALK : ON" or "AUTO WALK : OFF"
+    toggle.BackgroundColor3 = AutoWalk and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+end)
+
+clear.MouseButton1Click:Connect(function()
+    PathMemory = {}
+    saveMemory()
+    info.Text = "MEMORY DIRESET"
+end)
+
+-- ================= RAYCAST =================
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+rayParams.IgnoreWater = true
+
+local function ray(origin, dir)
+    rayParams.FilterDescendantsInstances = {char}
+    return workspace:Raycast(origin, dir, rayParams)
+end
+local Checkpoints = {}
+local CurrentIndex = 1
+
+local function scanCheckpoints()
+    Checkpoints = {}
+    for _,v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") then
+            local n = v.Name:lower()
+            if n:find("check") or n:find("checkpoint") then
+                table.insert(Checkpoints, v)
+            end
+        end
+    end
+
+    table.sort(Checkpoints, function(a,b)
+        return a.Position.Y < b.Position.Y
+    end)
+end
+
+scanCheckpoints()
+
+    for _,v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") and string.find(string.lower(v.Name), key) then
+            if (v.Position - hrp.Position).Magnitude < dist then
+                return v
+            end
+        end
+    end
+end
+
+-- ================= AI LOOP =================
+local rayParams = RaycastParams.new()
+rayParams.IgnoreWater = true
+
+local function onGround()
+    rayParams.FilterDescendantsInstances = {char}
+    return workspace:Raycast(hrp.Position, Vector3.new(0,-6,0), rayParams)
+end
+
+local lastPos = Vector3.zero
+local stuckTime = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    if not AutoWalk or not hum or not hrp then return end
+
+    hum.WalkSpeed = math.clamp(WalkSpeed, 13, 16)
+
+    local cp = Checkpoints[CurrentIndex]
+    if not cp then return end
+
+    local dist = (cp.Position - hrp.Position).Magnitude
+
+    if dist < 6 then
+        CurrentIndex += 1
+        return
+    end
+
+    local dir = (cp.Position - hrp.Position).Unit
+    local look = CFrame.lookAt(
+        hrp.Position,
+        hrp.Position + Vector3.new(dir.X,0,dir.Z)
+    )
+
+    hrp.CFrame = hrp.CFrame:Lerp(look, TurnSmooth)
+
+    if onGround() then
+        hum:Move(dir, true)
+    end
+
+    -- ANTI STUCK
+    if (hrp.Position - lastPos).Magnitude < 0.05 then
+        stuckTime += dt
+        if stuckTime > 1.5 then
+            CurrentIndex += 1
+            stuckTime = 0
+        end
+    else
+        stuckTime = 0
+    end
+
+    lastPos = hrp.Position
+end)
+    if CurrentIndex > #Checkpoints then
+    CurrentIndex = 1
+end
+
+        PathMemory[key] = {X=dir.X, Z=dir.Z}
+        saveMemory()
+    end
+
+    local target = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+    hrp.CFrame = hrp.CFrame:Lerp(target, TurnSmooth)
+    hum:Move(dir, true)
+
+    local summit = findPart("summit",20)
+    if summit then
+        PathMemory = {}
+        saveMemory()
+        task.wait(1)
+        hrp.CFrame *= CFrame.Angles(0, math.rad(180), 0)
+    end
+end)
